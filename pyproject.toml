@@ -1,0 +1,20 @@
+[project]
+name = "ai-research-assistant"
+version = "1.0.0"
+description = "RAG question-answering agent built with LangGraph and served through FastAPI."
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = [
+    "ignore:`langchain-community` is being sunset:DeprecationWarning",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]

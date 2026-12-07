@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Research Assistant</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --border: #e3e6eb; --text: #1d2330; --muted: #6b7280;
+    --accent: #4f46e5; --accent-soft: #eef0ff; --danger: #dc2626; --ok: #16a34a; --warn: #d97706;
+    --user-bubble: #4f46e5; --user-text: #ffffff; --cite-bg: #eef0ff; --cite-text: #3730a3;
+    --radius: 12px; --shadow: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1115; --panel: #171a21; --border: #2a2f3a; --text: #e6e8ee; --muted: #9aa3b2;
+      --accent: #818cf8; --accent-soft: #23264a; --user-bubble: #4f46e5; --cite-bg: #23264a; --cite-text: #c7d2fe;
+      --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg); color: var(--text);
+    display: grid; grid-template-columns: 320px 1fr; height: 100vh;
+  }
+  button { font: inherit; cursor: pointer; }
+  button:disabled { cursor: not-allowed; opacity: .55; }
+
+  /* ---------- Sidebar ---------- */
+  aside {
+    background: var(--panel); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  .brand { padding: 18px 20px 14px; border-bottom: 1px solid var(--border); }
+  .brand h1 { font-size: 16px; margin: 0 0 4px; }
+  .status { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+  .dot.ok { background: var(--ok); } .dot.bad { background: var(--danger); }
+
+  .section { padding: 16px 20px; }
+  .section h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; }
+
+  .dropzone {
+    border: 1.5px dashed var(--border); border-radius: var(--radius); padding: 18px 14px;
+    text-align: center; color: var(--muted); font-size: 13px; transition: .15s;
+  }
+  .dropzone.drag { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+  .dropzone strong { color: var(--accent); cursor: pointer; }
+  .upload-msg { font-size: 12px; margin-top: 8px; min-height: 18px; }
+  .upload-msg.err { color: var(--danger); } .upload-msg.ok { color: var(--ok); }
+
+  .docs { flex: 1; overflow-y: auto; padding: 0 12px 16px; }
+  .docs h2 { padding: 0 8px; }
+  .doc {
+    display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 8px;
+  }
+  .doc:hover { background: var(--bg); }
+  .doc .icon {
+    width: 30px; height: 30px; border-radius: 7px; background: var(--accent-soft); color: var(--accent);
+    display: grid; place-items: center; font-size: 10px; font-weight: 700; flex: none;
+  }
+  .doc .meta { flex: 1; min-width: 0; }
+  .doc .name { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .doc .sub { font-size: 11px; color: var(--muted); }
+  .doc .del {
+    border: 0; background: none; color: var(--muted); padding: 4px 6px; border-radius: 6px; visibility: hidden;
+  }
+  .doc:hover .del { visibility: visible; }
+  .doc .del:hover { color: var(--danger); background: var(--panel); }
+  .empty-docs { font-size: 13px; color: var(--muted); padding: 4px 8px; }
+
+  /* ---------- Chat ---------- */
+  main { display: flex; flex-direction: column; min-height: 0; }
+  header.chat-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 28px; border-bottom: 1px solid var(--border); background: var(--panel);
+  }
+  header.chat-head .title { font-weight: 600; }
+  header.chat-head .session { font-size: 12px; color: var(--muted); }
+  .btn {
+    border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    padding: 6px 12px; border-radius: 8px; font-size: 13px;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+
+  #messages { flex: 1; overflow-y: auto; padding: 28px 0; }
+  .thread { max-width: 820px; margin: 0 auto; padding: 0 28px; display: flex; flex-direction: column; gap: 18px; }
+
+  .welcome { text-align: center; color: var(--muted); margin-top: 8vh; }
+  .welcome h2 { color: var(--text); font-size: 22px; margin: 0 0 6px; }
+  .suggestions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 18px; }
+  .suggestions button {
+    border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    border-radius: 999px; padding: 7px 14px; font-size: 13px;
+  }
+  .suggestions button:hover { border-color: var(--accent); color: var(--accent); }
+
+  .msg { display: flex; }
+  .msg.user { justify-content: flex-end; }
+  .bubble { max-width: 85%; padding: 12px 16px; border-radius: var(--radius); }
+  .msg.user .bubble { background: var(--user-bubble); color: var(--user-text); border-bottom-right-radius: 4px; white-space: pre-wrap; }
+  .msg.bot .bubble {
+    background: var(--panel); border: 1px solid var(--border); box-shadow: var(--shadow);
+    border-bottom-left-radius: 4px; width: 85%;
+  }
+  .bubble p { margin: 0 0 10px; } .bubble p:last-child { margin-bottom: 0; }
+  .bubble ul, .bubble ol { margin: 0 0 10px; padding-left: 22px; } .bubble li { margin: 2px 0; }
+  .bubble h3, .bubble h4 { margin: 12px 0 6px; font-size: 15px; }
+  .bubble code { background: var(--bg); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+  .cite {
+    display: inline-block; background: var(--cite-bg); color: var(--cite-text);
+    font-size: 11.5px; padding: 0 6px; border-radius: 5px; margin: 0 1px; white-space: nowrap;
+  }
+  .badge {
+    display: inline-block; font-size: 11px; color: var(--muted); border: 1px solid var(--border);
+    border-radius: 999px; padding: 1px 8px; margin-bottom: 8px;
+  }
+  .error-text { color: var(--danger); }
+
+  .sources { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; }
+  .sources-title { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .source {
+    border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; margin-bottom: 6px; font-size: 12.5px;
+  }
+  .source summary { cursor: pointer; font-weight: 500; }
+  .source p { margin: 6px 0 2px; color: var(--muted); }
+
+  .typing span {
+    display: inline-block; width: 6px; height: 6px; margin-right: 3px; border-radius: 50%;
+    background: var(--muted); animation: blink 1.2s infinite both;
+  }
+  .typing span:nth-child(2) { animation-delay: .2s; } .typing span:nth-child(3) { animation-delay: .4s; }
+  @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+
+  /* ---------- Composer ---------- */
+  .composer { padding: 14px 28px 22px; }
+  .composer form {
+    max-width: 820px; margin: 0 auto; display: flex; gap: 10px; align-items: flex-end;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 8px 8px 8px 14px;
+    box-shadow: var(--shadow);
+  }
+  .composer form:focus-within { border-color: var(--accent); }
+  textarea {
+    flex: 1; border: 0; outline: 0; resize: none; background: transparent; color: var(--text);
+    font: inherit; max-height: 180px; padding: 6px 0;
+  }
+  #send {
+    border: 0; background: var(--accent); color: #fff; border-radius: 10px; padding: 8px 16px; font-weight: 600;
+  }
+  .hint { max-width: 820px; margin: 6px auto 0; font-size: 11.5px; color: var(--muted); text-align: center; }
+
+  @media (max-width: 760px) {
+    body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+    aside { max-height: 38vh; border-right: 0; border-bottom: 1px solid var(--border); }
+  }
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand">
+    <h1>AI Research Assistant</h1>
+    <div class="status"><span class="dot" id="status-dot"></span><span id="status-text">Connecting…</span></div>
+  </div>
+
+  <div class="section">
+    <h2>Upload</h2>
+    <label class="dropzone" id="dropzone">
+      Drop PDF, TXT or MD files here<br>or <strong>browse</strong>
+      <input type="file" id="file-input" multiple accept=".pdf,.txt,.md" hidden>
+    </label>
+    <div class="upload-msg" id="upload-msg"></div>
+  </div>
+
+  <div class="docs">
+    <h2 id="docs-title">Documents</h2>
+    <div id="doc-list"><div class="empty-docs">No documents yet.</div></div>
+  </div>
+</aside>
+
+<main>
+  <header class="chat-head">
+    <div>
+      <div class="title">Chat</div>
+      <div class="session" id="session-label"></div>
+    </div>
+    <button class="btn" id="new-chat" title="Start a new conversation (clears memory)">New chat</button>
+  </header>
+
+  <div id="messages">
+    <div class="thread" id="thread"></div>
+  </div>
+
+  <div class="composer">
+    <form id="composer">
+      <textarea id="input" rows="1" placeholder="Ask a question about your documents…" autofocus></textarea>
+      <button id="send" type="submit">Send</button>
+    </form>
+    <div class="hint">Enter to send · Shift+Enter for a new line · Answers cite their sources</div>
+  </div>
+</main>
+
+<script>
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const thread = $("thread"), messagesEl = $("messages"), input = $("input"), sendBtn = $("send");
+let busy = false;
+
+// ------------------------------------------------------------------ session
+function newSessionId() {
+  return (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()).replace(/-/g, "");
+}
+// A fresh session per page load: server-side memory would otherwise carry
+// context from a conversation the page no longer shows.
+let sessionId = newSessionId();
+function showSession() { $("session-label").textContent = "Session " + sessionId.slice(0, 8); }
+
+// ------------------------------------------------------------------ helpers
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function inline(s) {
+  return s
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, "$1<em>$2</em>")
+    .replace(/\[([^\[\]]+?\.(?:pdf|txt|md)(?:, p\. ?\d+)?)\]/gi, '<span class="cite">$1</span>');
+}
+
+/** Minimal, safe Markdown: input is HTML-escaped before any formatting is applied. */
+function renderMarkdown(text) {
+  const lines = escapeHtml(text).split("\n");
+  let html = "", list = null, para = [];
+  const flushPara = () => { if (para.length) { html += "<p>" + inline(para.join("<br>")) + "</p>"; para = []; } };
+  const closeList = () => { if (list) { html += `</${list}>`; list = null; } };
+  for (const raw of lines) {
+    const line = raw.trimEnd();
+    let m;
+    if (!line.trim()) { flushPara(); closeList(); continue; }
+    if ((m = line.match(/^(#{1,4})\s+(.*)$/))) {
+      flushPara(); closeList();
+      html += `<h${m[1].length < 3 ? 3 : 4}>${inline(m[2])}</h${m[1].length < 3 ? 3 : 4}>`;
+    } else if ((m = line.match(/^\s*[-*•]\s+(.*)$/))) {
+      flushPara(); if (list !== "ul") { closeList(); html += "<ul>"; list = "ul"; }
+      html += `<li>${inline(m[1])}</li>`;
+    } else if ((m = line.match(/^\s*\d+[.)]\s+(.*)$/))) {
+      flushPara(); if (list !== "ol") { closeList(); html += "<ol>"; list = "ol"; }
+      html += `<li>${inline(m[1])}</li>`;
+    } else {
+      closeList(); para.push(line);
+    }
+  }
+  flushPara(); closeList();
+  return html;
+}
+
+function scrollToBottom() { messagesEl.scrollTop = messagesEl.scrollHeight; }
+
+async function apiError(res) {
+  try { const body = await res.json(); return body.detail || body.error || res.statusText; }
+  catch { return `${res.status} ${res.statusText}`; }
+}
+
+// ------------------------------------------------------------------ status + docs
+async function loadHealth() {
+  const dot = $("status-dot"), text = $("status-text");
+  try {
+    const res = await fetch("/health");
+    const h = await res.json();
+    dot.className = "dot " + (h.status === "ok" ? "ok" : "bad");
+    text.textContent = h.status === "ok" ? `${h.llm_model}` : `Degraded: ${h.detail || "not ready"}`;
+    text.title = h.detail || `${h.llm_provider} / ${h.llm_model}`;
+  } catch {
+    dot.className = "dot bad"; text.textContent = "Server unreachable";
+  }
+}
+
+function fileBadge(name) { return (name.split(".").pop() || "").toUpperCase().slice(0, 4); }
+function formatSize(bytes) {
+  if (bytes < 1024) return bytes + " B";
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+  return (bytes / 1024 / 1024).toFixed(1) + " MB";
+}
+
+async function loadDocs() {
+  const list = $("doc-list");
+  try {
+    const res = await fetch("/documents");
+    if (!res.ok) throw new Error(await apiError(res));
+    const data = await res.json();
+    $("docs-title").textContent = `Documents (${data.documents.length})`;
+    if (!data.documents.length) {
+      list.innerHTML = '<div class="empty-docs">No documents yet. Upload one to start asking questions.</div>';
+      return;
+    }
+    list.innerHTML = "";
+    for (const d of data.documents) {
+      const row = document.createElement("div");
+      row.className = "doc";
+      const pages = d.pages ? `${d.pages} page${d.pages === 1 ? "" : "s"} · ` : "";
+      row.innerHTML = `
+        <div class="icon">${escapeHtml(fileBadge(d.name))}</div>
+        <div class="meta">
+          <div class="name" title="${escapeHtml(d.name)}">${escapeHtml(d.name)}</div>
+          <div class="sub">${pages}${d.chunks} chunk${d.chunks === 1 ? "" : "s"} · ${formatSize(d.size_bytes)}</div>
+        </div>
+        <button class="del" title="Remove from index">✕</button>`;
+      row.querySelector(".del").onclick = () => deleteDoc(d.name);
+      list.appendChild(row);
+    }
+  } catch (e) {
+    list.innerHTML = `<div class="empty-docs error-text">${escapeHtml(String(e.message || e))}</div>`;
+  }
+}
+
+async function deleteDoc(name) {
+  if (!confirm(`Remove "${name}" from the index?`)) return;
+  const res = await fetch(`/documents/${encodeURIComponent(name)}`, { method: "DELETE" });
+  if (!res.ok) alert(await apiError(res));
+  loadDocs(); loadHealth();
+}
+
+// ------------------------------------------------------------------ upload
+const dropzone = $("dropzone"), fileInput = $("file-input"), uploadMsg = $("upload-msg");
+
+async function uploadFiles(files) {
+  if (!files.length) return;
+  const form = new FormData();
+  for (const f of files) form.append("files", f);
+  uploadMsg.className = "upload-msg";
+  uploadMsg.textContent = `Uploading and indexing ${files.length} file${files.length === 1 ? "" : "s"}…`;
+  try {
+    const res = await fetch("/upload", { method: "POST", body: form });
+    if (!res.ok) throw new Error(await apiError(res));
+    const data = await res.json();
+    const ok = data.uploaded.map((d) => `${d.name} (${d.chunks} chunks)`).join(", ");
+    const failed = data.failed.map((f) => `${f.filename}: ${f.error}`).join("; ");
+    uploadMsg.className = "upload-msg " + (failed ? "err" : "ok");
+    uploadMsg.textContent = (ok ? `Indexed ${ok}.` : "") + (failed ? ` Failed: ${failed}` : "");
+  } catch (e) {
+    uploadMsg.className = "upload-msg err";
+    uploadMsg.textContent = String(e.message || e);
+  }
+  fileInput.value = "";
+  loadDocs(); loadHealth();
+}
+
+fileInput.onchange = () => uploadFiles([...fileInput.files]);
+["dragenter", "dragover"].forEach((ev) => dropzone.addEventListener(ev, (e) => {
+  e.preventDefault(); dropzone.classList.add("drag");
+}));
+["dragleave", "drop"].forEach((ev) => dropzone.addEventListener(ev, (e) => {
+  e.preventDefault(); dropzone.classList.remove("drag");
+}));
+dropzone.addEventListener("drop", (e) => uploadFiles([...e.dataTransfer.files]));
+
+// ------------------------------------------------------------------ chat
+function showWelcome() {
+  thread.innerHTML = `
+    <div class="welcome">
+      <h2>Ask your documents anything</h2>
+      <div>Upload files on the left, then ask a question. Answers cite the file and page they come from.</div>
+      <div class="suggestions">
+        <button>Summarize the uploaded documents</button>
+        <button>What are the key points?</button>
+        <button>What can you do?</button>
+      </div>
+    </div>`;
+  thread.querySelectorAll(".suggestions button").forEach((b) => b.onclick = () => ask(b.textContent));
+}
+
+function addUserMessage(text) {
+  const el = document.createElement("div");
+  el.className = "msg user";
+  el.innerHTML = `<div class="bubble"></div>`;
+  el.querySelector(".bubble").textContent = text;
+  thread.appendChild(el);
+}
+
+function addBotMessage() {
+  const el = document.createElement("div");
+  el.className = "msg bot";
+  el.innerHTML = `<div class="bubble"><div class="badge-slot"></div><div class="content"><span class="typing"><span></span><span></span><span></span></span></div><div class="src-slot"></div></div>`;
+  thread.appendChild(el);
+  return {
+    content: el.querySelector(".content"),
+    badge: el.querySelector(".badge-slot"),
+    sources: el.querySelector(".src-slot"),
+  };
+}
+
+const TYPE_LABELS = { retrieval: "Answered from documents", summary: "Summary", chat: "General chat" };
+
+function renderSources(slot, sources) {
+  if (!sources || !sources.length) return;
+  const items = sources.map((s) => {
+    const label = s.page != null ? `${s.source} · page ${s.page}` : s.source;
+    return `<details class="source"><summary>${escapeHtml(label)}</summary><p>${escapeHtml(s.snippet || "")}</p></details>`;
+  }).join("");
+  slot.innerHTML = `<div class="sources"><div class="sources-title">Sources</div>${items}</div>`;
+}
+
+function parseFrame(frame) {
+  let event = "message", data = "";
+  for (const line of frame.split("\n")) {
+    if (line.startsWith("event:")) event = line.slice(6).trim();
+    else if (line.startsWith("data:")) data += line.slice(5).trim();
+  }
+  try { return { event, data: data ? JSON.parse(data) : {} }; } catch { return { event, data: {} }; }
+}
+
+async function ask(question) {
+  question = question.trim();
+  if (!question || busy) return;
+  busy = true; sendBtn.disabled = true;
+  if (thread.querySelector(".welcome")) thread.innerHTML = "";
+
+  addUserMessage(question);
+  const bot = addBotMessage();
+  scrollToBottom();
+
+  let answer = "";
+  try {
+    const res = await fetch("/query/stream", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question, session_id: sessionId }),
+    });
+    if (!res.ok) throw new Error(await apiError(res));
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let idx;
+      while ((idx = buffer.indexOf("\n\n")) !== -1) {
+        const { event, data } = parseFrame(buffer.slice(0, idx));
+        buffer = buffer.slice(idx + 2);
+        if (event === "token") {
+          answer += data.content || "";
+          bot.content.innerHTML = renderMarkdown(answer);
+        } else if (event === "sources") {
+          renderSources(bot.sources, data.sources);
+        } else if (event === "done") {
+          bot.badge.innerHTML = `<span class="badge">${escapeHtml(TYPE_LABELS[data.query_type] || data.query_type)}</span>`;
+        } else if (event === "error") {
+          throw new Error(data.detail || "Something went wrong.");
+        }
+        scrollToBottom();
+      }
+    }
+    if (!answer) bot.content.innerHTML = '<span class="error-text">No answer was returned.</span>';
+  } catch (e) {
+    const msg = escapeHtml(String(e.message || e));
+    bot.content.innerHTML = (answer ? renderMarkdown(answer) : "") + `<p class="error-text">⚠ ${msg}</p>`;
+  } finally {
+    busy = false; sendBtn.disabled = false; input.focus(); scrollToBottom();
+  }
+}
+
+$("composer").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const q = input.value; input.value = ""; autosize();
+  ask(q);
+});
+input.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("composer").requestSubmit(); }
+});
+function autosize() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 180) + "px"; }
+input.addEventListener("input", autosize);
+
+$("new-chat").onclick = async () => {
+  if (busy) return;
+  try { await fetch(`/sessions/${sessionId}`, { method: "DELETE" }); } catch { /* best effort */ }
+  sessionId = newSessionId();
+  showSession(); showWelcome(); input.focus();
+};
+
+// ------------------------------------------------------------------ init
+showSession(); showWelcome(); loadHealth(); loadDocs();
+</script>
+</body>
+</html>

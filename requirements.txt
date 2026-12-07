@@ -1,0 +1,23 @@
+# --- Agent / RAG -----------------------------------------------------------
+langgraph>=1.2,<2
+langchain>=1.5,<2
+langchain-core>=1.9,<2
+langchain-text-splitters>=1.2,<2
+# Provides the FAISS vector store wrapper (only imported in app/vectorstore.py).
+langchain-community>=0.4,<0.5
+faiss-cpu>=1.16
+pypdf>=7.3
+
+# --- LLM / embedding providers ---------------------------------------------
+# Default: Claude Sonnet + Titan embeddings on AWS Bedrock (boto3 comes with it).
+# For another provider set in .env, install its package instead, e.g.
+# langchain-anthropic (direct Anthropic API), langchain-openai, langchain-ollama.
+langchain-aws>=1.10,<2
+
+# --- API -------------------------------------------------------------------
+fastapi>=0.165
+uvicorn[standard]>=0.55
+python-multipart>=0.0.34
+pydantic>=2.14,<3
+pydantic-settings>=2.16,<3
+python-dotenv>=1.0
